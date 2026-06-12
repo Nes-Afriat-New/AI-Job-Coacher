@@ -1,13 +1,16 @@
+import { ResumeFeedbackForm } from './components/ResumeFeedbackForm'
+
 function App() {
   return (
     <main>
       <h1>Interview &amp; Resume Coacher</h1>
       <p>
-        Upload your resume and a job description to get instant feedback and
-        practice a mock technical interview tailored to the role.
+        Paste your resume and a job description to get instant feedback on
+        typos, clarity, and how well you match the role.
       </p>
+      <ResumeFeedbackForm />
       <p>
-        <em>Resume upload and mock interview features are coming soon.</em>
+        <em>Mock interview practice is coming soon.</em>
       </p>
     </main>
   )

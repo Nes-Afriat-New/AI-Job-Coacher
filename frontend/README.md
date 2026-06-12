@@ -14,6 +14,11 @@ npm install
 npm run dev
 ```
 
+Requests to `/api/*` are proxied to the Go backend at `http://localhost:8080`
+(see `vite.config.ts`), matching the Nginx setup used in production. Make
+sure the backend (and ai-service) are running for the resume feedback form to
+work — see the root [README](../README.md#getting-started).
+
 ## Testing
 
 ```bash

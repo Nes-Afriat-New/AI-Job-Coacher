@@ -49,10 +49,10 @@ at every step.
 - [x] Go backend skeleton + health check
 - [x] AI service skeleton (FastAPI + LangGraph, Ollama-backed)
 - [x] Frontend skeleton (React + TypeScript)
-- [ ] Resume feedback feature
+- [x] Resume feedback feature
   - [x] AI service endpoint (LangGraph, structured output)
   - [x] Backend gateway endpoint
-  - [ ] Frontend UI
+  - [x] Frontend UI
 - [ ] Mock interview feature
 - [x] Dockerize all services
 - [ ] Kubernetes manifests
