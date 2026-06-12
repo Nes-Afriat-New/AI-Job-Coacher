@@ -50,6 +50,9 @@ at every step.
 - [x] AI service skeleton (FastAPI + LangGraph, Ollama-backed)
 - [x] Frontend skeleton (React + TypeScript)
 - [ ] Resume feedback feature
+  - [x] AI service endpoint (LangGraph, structured output)
+  - [ ] Backend gateway endpoint
+  - [ ] Frontend UI
 - [ ] Mock interview feature
 - [x] Dockerize all services
 - [ ] Kubernetes manifests

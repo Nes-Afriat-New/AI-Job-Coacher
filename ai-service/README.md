@@ -28,9 +28,38 @@ uvicorn app.main:app --reload --port 8000
 
 ## Endpoints
 
-| Method | Path      | Description           |
-| ------ | --------- | --------------------- |
-| GET    | `/health` | Returns `{"status":"ok"}` |
+| Method | Path               | Description                                                                |
+| ------ | ------------------ | --------------------------------------------------------------------------- |
+| GET    | `/health`          | Returns `{"status":"ok"}`                                                  |
+| POST   | `/resume/feedback` | Returns typos, improvement suggestions, and job alignment notes for a resume |
+
+### `POST /resume/feedback`
+
+Request body:
+
+```json
+{
+  "resume_text": "John Doe\nSofware Engineer with 5 years of experiance...",
+  "job_description": "Looking for a backend engineer with Go and Python..."
+}
+```
+
+`job_description` is optional — if omitted, `alignment_notes` will be empty.
+
+Response body:
+
+```json
+{
+  "typos": ["'Sofware' should be 'Software'", "'experiance' should be 'experience'"],
+  "suggestions": ["Add a summary section at the top", "Quantify your impact with metrics"],
+  "alignment_notes": ["Resume does not mention Kubernetes experience"]
+}
+```
+
+Under the hood this runs a small [LangGraph](https://www.langchain.com/langgraph)
+graph with three parallel nodes — typo detection, improvement suggestions, and
+job-description alignment — each using the configured LLM with structured
+output.
 
 ## Testing
 
