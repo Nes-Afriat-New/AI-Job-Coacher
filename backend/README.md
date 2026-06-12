@@ -9,13 +9,16 @@ from the frontend and orchestrates calls to the `ai-service`.
 go run ./cmd/server
 ```
 
-The server listens on `:8080`.
+The server listens on `:8080`. By default it talks to the ai-service at
+`http://localhost:8000`; override with the `AI_SERVICE_URL` environment
+variable.
 
 ## Endpoints
 
-| Method | Path      | Description           |
-| ------ | --------- | --------------------- |
-| GET    | `/health` | Returns `{"status":"ok"}` |
+| Method | Path               | Description                                              |
+| ------ | ------------------ | --------------------------------------------------------- |
+| GET    | `/health`          | Returns `{"status":"ok"}`                                |
+| POST   | `/resume/feedback` | Proxies to ai-service; returns resume feedback as JSON   |
 
 ## Testing
 

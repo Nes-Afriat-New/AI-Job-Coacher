@@ -51,7 +51,7 @@ at every step.
 - [x] Frontend skeleton (React + TypeScript)
 - [ ] Resume feedback feature
   - [x] AI service endpoint (LangGraph, structured output)
-  - [ ] Backend gateway endpoint
+  - [x] Backend gateway endpoint
   - [ ] Frontend UI
 - [ ] Mock interview feature
 - [x] Dockerize all services
