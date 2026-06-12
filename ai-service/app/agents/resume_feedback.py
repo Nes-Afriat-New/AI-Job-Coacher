@@ -1,3 +1,4 @@
+import re
 from typing import TypedDict
 
 from langchain_core.prompts import ChatPromptTemplate
@@ -5,6 +6,33 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
 from app.llm import get_llm
+
+_MARKDOWN_HEADER_RE = re.compile(r"^#+\s*")
+_MARKDOWN_BULLET_RE = re.compile(r"^(?:[-*•]|\d+[.)])\s+")
+_MARKDOWN_BOLD_RE = re.compile(r"\*\*(.*?)\*\*")
+
+
+def _normalize_items(items: list[str]) -> list[str]:
+    """Flatten multi-line / markdown-heavy items into separate plain-text points.
+
+    Small local models sometimes ignore the "one short item per entry"
+    instruction and instead cram an entire markdown-formatted answer into a
+    single list item. This splits such blobs back into individual points and
+    strips common markdown decoration (headers, bullets, bold).
+    """
+    normalized: list[str] = []
+    for item in items:
+        for line in item.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            line = _MARKDOWN_HEADER_RE.sub("", line)
+            line = _MARKDOWN_BULLET_RE.sub("", line)
+            line = _MARKDOWN_BOLD_RE.sub(r"\1", line)
+            line = line.strip()
+            if line:
+                normalized.append(line)
+    return normalized
 
 
 class ResumeFeedbackState(TypedDict):
@@ -18,21 +46,34 @@ class ResumeFeedbackState(TypedDict):
 class _TypoFindings(BaseModel):
     typos: list[str] = Field(
         default_factory=list,
-        description="Concrete spelling, grammar, or punctuation issues found in the resume.",
+        description=(
+            "Concrete spelling, grammar, or punctuation issues found in the "
+            "resume. Each item is a single short sentence in plain text, "
+            "with no markdown formatting."
+        ),
     )
 
 
 class _Suggestions(BaseModel):
     suggestions: list[str] = Field(
         default_factory=list,
-        description="Concrete suggestions to improve the resume's clarity, impact, or structure.",
+        description=(
+            "3-5 concrete suggestions to improve the resume's clarity, "
+            "impact, or structure. Each item is a single short sentence in "
+            "plain text, with no markdown formatting, headers, or nested "
+            "bullet points."
+        ),
     )
 
 
 class _AlignmentNotes(BaseModel):
     alignment_notes: list[str] = Field(
         default_factory=list,
-        description="Notes on how well the resume aligns with the job description and gaps to address.",
+        description=(
+            "Notes on how well the resume aligns with the job description "
+            "and gaps to address. Each item is a single short sentence in "
+            "plain text, with no markdown formatting."
+        ),
     )
 
 
@@ -42,15 +83,16 @@ def _find_typos(state: ResumeFeedbackState) -> dict:
             (
                 "system",
                 "You are a meticulous resume proofreader. List concrete spelling, "
-                "grammar, and punctuation issues found in the resume. If there are "
-                "none, return an empty list.",
+                "grammar, and punctuation issues found in the resume. Return each "
+                "issue as its own short item in plain text, with no markdown "
+                "formatting. If there are none, return an empty list.",
             ),
             ("human", "Resume:\n{resume_text}"),
         ]
     )
     llm = get_llm().with_structured_output(_TypoFindings)
     result = (prompt | llm).invoke({"resume_text": state["resume_text"]})
-    return {"typos": result.typos}
+    return {"typos": _normalize_items(result.typos)}
 
 
 def _suggest_improvements(state: ResumeFeedbackState) -> dict:
@@ -58,15 +100,18 @@ def _suggest_improvements(state: ResumeFeedbackState) -> dict:
         [
             (
                 "system",
-                "You are an expert resume coach. Suggest concrete improvements to "
-                "the resume's clarity, impact, and structure.",
+                "You are an expert resume coach. Suggest 3-5 concrete "
+                "improvements to the resume's clarity, impact, and structure. "
+                "Return each suggestion as its own short item (one or two "
+                "sentences) in plain text, with no markdown formatting, "
+                "headers, or nested bullet points.",
             ),
             ("human", "Resume:\n{resume_text}"),
         ]
     )
     llm = get_llm().with_structured_output(_Suggestions)
     result = (prompt | llm).invoke({"resume_text": state["resume_text"]})
-    return {"suggestions": result.suggestions}
+    return {"suggestions": _normalize_items(result.suggestions)}
 
 
 def _check_alignment(state: ResumeFeedbackState) -> dict:
@@ -78,7 +123,9 @@ def _check_alignment(state: ResumeFeedbackState) -> dict:
             (
                 "system",
                 "You are a technical recruiter. Compare the resume against the job "
-                "description and note how well they align, and what's missing.",
+                "description and note how well they align, and what's missing. "
+                "Return each note as its own short item in plain text, with no "
+                "markdown formatting.",
             ),
             (
                 "human",
@@ -93,7 +140,7 @@ def _check_alignment(state: ResumeFeedbackState) -> dict:
             "job_description": state["job_description"],
         }
     )
-    return {"alignment_notes": result.alignment_notes}
+    return {"alignment_notes": _normalize_items(result.alignment_notes)}
 
 
 def build_graph():
