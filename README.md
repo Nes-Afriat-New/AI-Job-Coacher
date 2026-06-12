@@ -51,13 +51,25 @@ at every step.
 - [x] Frontend skeleton (React + TypeScript)
 - [ ] Resume feedback feature
 - [ ] Mock interview feature
-- [ ] Dockerize all services
+- [x] Dockerize all services
 - [ ] Kubernetes manifests
 - [ ] CI pipeline (GitHub Actions)
 
 ## Getting Started
 
-Setup instructions will be added here as each service comes online.
+The fastest way to run the whole stack locally (frontend, backend, ai-service,
+and a local Ollama LLM) is via Docker Compose:
+
+```bash
+docker compose -f infra/docker/docker-compose.yml up --build
+```
+
+See [infra/docker/README.md](infra/docker/README.md) for details, including
+the one-time model pull.
+
+For running services individually during development, see each service's
+README: [backend](backend/README.md), [ai-service](ai-service/README.md),
+[frontend](frontend/README.md).
 
 ## License
 
