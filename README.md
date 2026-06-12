@@ -46,9 +46,9 @@ at every step.
 ### Roadmap
 
 - [x] Repo scaffolding
-- [ ] Go backend skeleton + health check
-- [ ] AI service skeleton (FastAPI + LangGraph, Ollama-backed)
-- [ ] Frontend skeleton (React + TypeScript)
+- [x] Go backend skeleton + health check
+- [x] AI service skeleton (FastAPI + LangGraph, Ollama-backed)
+- [x] Frontend skeleton (React + TypeScript)
 - [ ] Resume feedback feature
 - [ ] Mock interview feature
 - [ ] Dockerize all services
