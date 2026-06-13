@@ -28,10 +28,12 @@ uvicorn app.main:app --reload --port 8000
 
 ## Endpoints
 
-| Method | Path               | Description                                                                |
-| ------ | ------------------ | --------------------------------------------------------------------------- |
-| GET    | `/health`          | Returns `{"status":"ok"}`                                                  |
-| POST   | `/resume/feedback` | Returns typos, improvement suggestions, and job alignment notes for a resume |
+| Method | Path                            | Description                                                                |
+| ------ | ------------------------------- | --------------------------------------------------------------------------- |
+| GET    | `/health`                       | Returns `{"status":"ok"}`                                                  |
+| POST   | `/resume/feedback`               | Returns typos, improvement suggestions, and job alignment notes for a resume |
+| POST   | `/interview/technical-questions` | Returns generated technical interview questions with model answers          |
+| POST   | `/interview/personal-questions`  | Returns generated personal/behavioral interview questions with tips         |
 
 ### `POST /resume/feedback`
 
@@ -60,6 +62,50 @@ Under the hood this runs a small [LangGraph](https://www.langchain.com/langgraph
 graph with three parallel nodes — typo detection, improvement suggestions, and
 job-description alignment — each using the configured LLM with structured
 output.
+
+### `POST /interview/technical-questions` and `POST /interview/personal-questions`
+
+Request body:
+
+```json
+{
+  "resume_text": "John Doe\nSoftware Engineer with 5 years of experience...",
+  "job_description": "Looking for a backend engineer with Go and Python...",
+  "count": 10
+}
+```
+
+`resume_text` and `job_description` are optional (default to empty), and
+`count` must be `10`, `20`, or `30` (default `10`).
+
+`/interview/technical-questions` response body:
+
+```json
+{
+  "questions": [
+    {
+      "question": "What is a goroutine?",
+      "answer": "A lightweight thread managed by the Go runtime."
+    }
+  ]
+}
+```
+
+`/interview/personal-questions` response body:
+
+```json
+{
+  "questions": [
+    {
+      "question": "Tell me about a time you disagreed with a teammate.",
+      "tip": "Focus on how you resolved the disagreement constructively."
+    }
+  ]
+}
+```
+
+The number of questions returned is best-effort and depends on the LLM — it
+will never exceed the requested `count`.
 
 ## Testing
 

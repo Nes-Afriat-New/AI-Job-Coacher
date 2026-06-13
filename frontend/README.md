@@ -27,6 +27,13 @@ automatically. Supported formats: `.txt`, `.md`, `.pdf`, `.docx`. PDF and
 Word parsing (`pdfjs-dist` and `mammoth`) are loaded on demand via a dynamic
 import, so they don't add to the main bundle unless a file is uploaded.
 
+### Mock interview
+
+The "Mock interview" tab generates practice questions from a resume and job
+description. It has two independent sections — Technical questions (with
+model answers) and Personal questions (with answering tips) — each with its
+own question-count selector (10/20/30) and a Generate/Regenerate button.
+
 ## Testing
 
 ```bash

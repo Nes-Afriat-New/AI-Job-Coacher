@@ -53,7 +53,10 @@ at every step.
   - [x] AI service endpoint (LangGraph, structured output)
   - [x] Backend gateway endpoint
   - [x] Frontend UI
-- [ ] Mock interview feature
+- [x] Mock interview feature
+  - [x] AI service endpoints (technical Q&A, personal questions & tips)
+  - [x] Backend gateway endpoints
+  - [x] Frontend UI
 - [x] Dockerize all services
 - [ ] Kubernetes manifests
 - [ ] CI pipeline (GitHub Actions)

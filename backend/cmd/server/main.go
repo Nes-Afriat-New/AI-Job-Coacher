@@ -16,6 +16,8 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", handlers.Health)
 	mux.HandleFunc("/resume/feedback", handlers.ResumeFeedback(aiClient))
+	mux.HandleFunc("/interview/technical-questions", handlers.TechnicalQuestions(aiClient))
+	mux.HandleFunc("/interview/personal-questions", handlers.PersonalQuestions(aiClient))
 
 	addr := ":8080"
 	log.Printf("server listening on %s", addr)
