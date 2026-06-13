@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
 import { fetchResumeFeedback } from '../api/resumeFeedback'
 import type { ResumeFeedbackResponse } from '../types'
 
@@ -10,6 +10,8 @@ export function ResumeFeedbackForm() {
   const [jobDescription, setJobDescription] = useState('')
   const [feedback, setFeedback] = useState<ResumeFeedbackResponse | null>(null)
   const [status, setStatus] = useState<Status>('idle')
+  const [fileError, setFileError] = useState<string | null>(null)
+  const [isReadingFile, setIsReadingFile] = useState(false)
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -25,6 +27,29 @@ export function ResumeFeedbackForm() {
     }
   }
 
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) {
+      return
+    }
+
+    setFileError(null)
+    setIsReadingFile(true)
+
+    try {
+      const { extractResumeText } = await import('../lib/extractResumeText')
+      const text = await extractResumeText(file)
+      setResumeText(text)
+    } catch {
+      setFileError(
+        'Could not read that file. Please use a .txt, .md, .pdf, or .docx file.',
+      )
+    } finally {
+      setIsReadingFile(false)
+    }
+  }
+
   return (
     <form onSubmit={handleSubmit}>
       <label htmlFor="resume-text">Resume</label>
@@ -35,6 +60,18 @@ export function ResumeFeedbackForm() {
         rows={10}
         required
       />
+
+      <label htmlFor="resume-file">
+        Or upload a resume file (.txt, .md, .pdf, .docx)
+      </label>
+      <input
+        type="file"
+        id="resume-file"
+        accept=".txt,.md,.pdf,.docx"
+        onChange={handleFileChange}
+        disabled={isReadingFile}
+      />
+      {fileError && <p role="alert">{fileError}</p>}
 
       <label htmlFor="job-description">Job description (optional)</label>
       <textarea

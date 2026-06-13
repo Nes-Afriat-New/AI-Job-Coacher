@@ -1,6 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { extractResumeText } from '../lib/extractResumeText'
 import { ResumeFeedbackForm } from './ResumeFeedbackForm'
+
+vi.mock('../lib/extractResumeText', () => ({
+  extractResumeText: vi.fn(),
+}))
 
 describe('ResumeFeedbackForm', () => {
   beforeEach(() => {
@@ -9,6 +14,7 @@ describe('ResumeFeedbackForm', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.mocked(extractResumeText).mockReset()
   })
 
   it('disables the submit button until resume text is entered', () => {
@@ -16,7 +22,7 @@ describe('ResumeFeedbackForm', () => {
 
     expect(screen.getByRole('button', { name: /get feedback/i })).toBeDisabled()
 
-    fireEvent.change(screen.getByLabelText(/resume/i), {
+    fireEvent.change(screen.getByLabelText(/^resume$/i), {
       target: { value: 'John Doe' },
     })
 
@@ -36,7 +42,7 @@ describe('ResumeFeedbackForm', () => {
 
     render(<ResumeFeedbackForm />)
 
-    fireEvent.change(screen.getByLabelText(/resume/i), {
+    fireEvent.change(screen.getByLabelText(/^resume$/i), {
       target: { value: 'John Doe, Sofware Engineer' },
     })
     fireEvent.change(screen.getByLabelText(/job description/i), {
@@ -76,10 +82,44 @@ describe('ResumeFeedbackForm', () => {
 
     render(<ResumeFeedbackForm />)
 
-    fireEvent.change(screen.getByLabelText(/resume/i), {
+    fireEvent.change(screen.getByLabelText(/^resume$/i), {
       target: { value: 'John Doe' },
     })
     fireEvent.click(screen.getByRole('button', { name: /get feedback/i }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+    })
+  })
+
+  it('loads resume text from an uploaded file', async () => {
+    vi.mocked(extractResumeText).mockResolvedValue('Extracted resume text')
+
+    render(<ResumeFeedbackForm />)
+
+    const file = new File(['dummy'], 'resume.pdf', { type: 'application/pdf' })
+    fireEvent.change(screen.getByLabelText(/upload a resume file/i), {
+      target: { files: [file] },
+    })
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/^resume$/i)).toHaveValue(
+        'Extracted resume text',
+      )
+    })
+
+    expect(extractResumeText).toHaveBeenCalledWith(file)
+  })
+
+  it('shows an error message when the file cannot be read', async () => {
+    vi.mocked(extractResumeText).mockRejectedValue(new Error('boom'))
+
+    render(<ResumeFeedbackForm />)
+
+    const file = new File(['dummy'], 'resume.xyz')
+    fireEvent.change(screen.getByLabelText(/upload a resume file/i), {
+      target: { files: [file] },
+    })
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toBeInTheDocument()

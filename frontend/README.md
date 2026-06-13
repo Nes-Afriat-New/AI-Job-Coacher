@@ -19,6 +19,14 @@ Requests to `/api/*` are proxied to the Go backend at `http://localhost:8080`
 sure the backend (and ai-service) are running for the resume feedback form to
 work — see the root [README](../README.md#getting-started).
 
+### Resume file upload
+
+The resume feedback form lets users upload a resume file instead of pasting
+text. The file's text is extracted client-side and fills the "Resume" field
+automatically. Supported formats: `.txt`, `.md`, `.pdf`, `.docx`. PDF and
+Word parsing (`pdfjs-dist` and `mammoth`) are loaded on demand via a dynamic
+import, so they don't add to the main bundle unless a file is uploaded.
+
 ## Testing
 
 ```bash
