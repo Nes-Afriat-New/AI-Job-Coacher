@@ -1,77 +1,23 @@
-import { useState } from 'react'
-import type { ChangeEvent, ReactNode } from 'react'
+import { useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import {
   fetchPersonalQuestions,
   fetchTechnicalQuestions,
 } from '../api/interviewQuestions'
+import { isAbortError } from '../lib/abortError'
+import { ProgressBar } from './ProgressBar'
 import type { PersonalQuestion, QuestionCount, TechnicalQuestion } from '../types'
 
 type Status = 'idle' | 'loading' | 'error'
 
-export function MockInterviewPage() {
-  const [resumeText, setResumeText] = useState('')
-  const [jobDescription, setJobDescription] = useState('')
-  const [fileError, setFileError] = useState<string | null>(null)
-  const [isReadingFile, setIsReadingFile] = useState(false)
+interface MockInterviewPageProps {
+  resumeText: string
+  jobDescription: string
+}
 
-  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) {
-      return
-    }
-
-    setFileError(null)
-    setIsReadingFile(true)
-
-    try {
-      const { extractResumeText } = await import('../lib/extractResumeText')
-      const text = await extractResumeText(file)
-      setResumeText(text)
-    } catch {
-      setFileError(
-        'Could not read that file. Please use a .txt, .md, .pdf, or .docx file.',
-      )
-    } finally {
-      setIsReadingFile(false)
-    }
-  }
-
+export function MockInterviewPage({ resumeText, jobDescription }: MockInterviewPageProps) {
   return (
     <div className="mock-interview">
-      <section className="card">
-        <h2>Your details</h2>
-
-        <label htmlFor="interview-resume">Resume</label>
-        <textarea
-          id="interview-resume"
-          value={resumeText}
-          onChange={(event) => setResumeText(event.target.value)}
-          rows={8}
-        />
-
-        <label htmlFor="interview-resume-file">
-          Or upload a resume file (.txt, .md, .pdf, .docx)
-        </label>
-        <input
-          type="file"
-          id="interview-resume-file"
-          accept=".txt,.md,.pdf,.docx"
-          onChange={handleFileChange}
-          disabled={isReadingFile}
-        />
-        {fileError && <p role="alert">{fileError}</p>}
-
-        <label htmlFor="interview-job-description">Job description</label>
-        <textarea
-          id="interview-job-description"
-          value={jobDescription}
-          onChange={(event) => setJobDescription(event.target.value)}
-          rows={6}
-          required
-        />
-      </section>
-
       <QuestionGeneratorSection<TechnicalQuestion>
         idPrefix="technical"
         title="Technical questions"
@@ -120,6 +66,7 @@ interface QuestionGeneratorSectionProps<T> {
     resumeText: string,
     jobDescription: string,
     count: QuestionCount,
+    options?: { forceRefresh?: boolean; signal?: AbortSignal },
   ) => Promise<{ questions: T[] }>
   renderQuestion: (item: T) => ReactNode
 }
@@ -135,16 +82,33 @@ function QuestionGeneratorSection<T>({
   const [count, setCount] = useState<QuestionCount>(10)
   const [questions, setQuestions] = useState<T[] | null>(null)
   const [status, setStatus] = useState<Status>('idle')
+  const abortControllerRef = useRef<AbortController | null>(null)
 
   const generate = async () => {
+    const controller = new AbortController()
+    abortControllerRef.current = controller
     setStatus('loading')
+
     try {
-      const result = await fetchQuestions(resumeText, jobDescription, count)
+      const result = await fetchQuestions(resumeText, jobDescription, count, {
+        forceRefresh: questions !== null,
+        signal: controller.signal,
+      })
       setQuestions(result.questions)
       setStatus('idle')
-    } catch {
+    } catch (error) {
+      if (isAbortError(error)) {
+        setStatus('idle')
+        return
+      }
       setStatus('error')
+    } finally {
+      abortControllerRef.current = null
     }
+  }
+
+  const stop = () => {
+    abortControllerRef.current?.abort()
   }
 
   return (
@@ -172,7 +136,23 @@ function QuestionGeneratorSection<T>({
         >
           {status === 'loading' ? 'Generating…' : questions ? 'Regenerate' : 'Generate'}
         </button>
+
+        {status === 'loading' && (
+          <button type="button" className="stop-button" onClick={stop}>
+            Stop
+          </button>
+        )}
       </div>
+
+      {status === 'loading' && (
+        <>
+          <ProgressBar label={`Generating ${title.toLowerCase()}`} />
+          <p>
+            Generating {count} questions can take a few minutes on the first
+            run &mdash; later requests for the same inputs are instant.
+          </p>
+        </>
+      )}
 
       {status === 'error' && <p role="alert">Something went wrong. Please try again.</p>}
 

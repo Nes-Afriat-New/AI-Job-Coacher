@@ -156,3 +156,106 @@ func TestPersonalQuestionsHandlerRejectsInvalidCount(t *testing.T) {
 		t.Fatalf("expected status %d, got %d", http.StatusBadRequest, rec.Code)
 	}
 }
+
+func TestScrapeJobDescriptionHandler(t *testing.T) {
+	aiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/scrape/job-description" {
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+
+		var req aiservice.JobScrapeRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Fatalf("failed to decode request: %v", err)
+		}
+		if req.URL != "https://example.com/job" {
+			t.Fatalf("unexpected url: %q", req.URL)
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(aiservice.JobScrapeResponse{Text: "Senior Go Engineer ..."})
+	}))
+	defer aiServer.Close()
+
+	client := aiservice.New(aiServer.URL)
+	handler := ScrapeJobDescription(client)
+
+	body := `{"url":"https://example.com/job"}`
+	req := httptest.NewRequest(http.MethodPost, "/scrape/job-description", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+
+	handler(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, rec.Code)
+	}
+
+	var resp aiservice.JobScrapeResponse
+	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+
+	if resp.Text != "Senior Go Engineer ..." {
+		t.Fatalf("unexpected text: %q", resp.Text)
+	}
+}
+
+func TestScrapeJobDescriptionHandlerRejectsGet(t *testing.T) {
+	handler := ScrapeJobDescription(aiservice.New("http://unused"))
+
+	req := httptest.NewRequest(http.MethodGet, "/scrape/job-description", nil)
+	rec := httptest.NewRecorder()
+
+	handler(rec, req)
+
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected status %d, got %d", http.StatusMethodNotAllowed, rec.Code)
+	}
+}
+
+func TestScrapeJobDescriptionHandlerRequiresURL(t *testing.T) {
+	handler := ScrapeJobDescription(aiservice.New("http://unused"))
+
+	body := `{"url":""}`
+	req := httptest.NewRequest(http.MethodPost, "/scrape/job-description", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+
+	handler(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected status %d, got %d", http.StatusBadRequest, rec.Code)
+	}
+}
+
+func TestScrapeJobDescriptionHandlerRejectsInvalidScheme(t *testing.T) {
+	handler := ScrapeJobDescription(aiservice.New("http://unused"))
+
+	body := `{"url":"ftp://example.com/job"}`
+	req := httptest.NewRequest(http.MethodPost, "/scrape/job-description", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+
+	handler(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected status %d, got %d", http.StatusBadRequest, rec.Code)
+	}
+}
+
+func TestScrapeJobDescriptionHandlerHandlesAIServiceError(t *testing.T) {
+	aiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+	}))
+	defer aiServer.Close()
+
+	client := aiservice.New(aiServer.URL)
+	handler := ScrapeJobDescription(client)
+
+	body := `{"url":"https://example.com/job"}`
+	req := httptest.NewRequest(http.MethodPost, "/scrape/job-description", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+
+	handler(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("expected status %d, got %d", http.StatusBadGateway, rec.Code)
+	}
+}

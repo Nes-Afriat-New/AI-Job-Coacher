@@ -1,11 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { extractResumeText } from '../lib/extractResumeText'
 import { MockInterviewPage } from './MockInterviewPage'
-
-vi.mock('../lib/extractResumeText', () => ({
-  extractResumeText: vi.fn(),
-}))
 
 describe('MockInterviewPage', () => {
   beforeEach(() => {
@@ -14,11 +9,12 @@ describe('MockInterviewPage', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
-    vi.mocked(extractResumeText).mockReset()
   })
 
-  it('disables generate buttons until a job description is entered', () => {
-    render(<MockInterviewPage />)
+  it('disables generate buttons until a job description is provided', () => {
+    const { rerender } = render(
+      <MockInterviewPage resumeText="" jobDescription="" />,
+    )
 
     const technical = screen.getByRole('region', { name: /technical questions/i })
     const personal = screen.getByRole('region', { name: /personal questions/i })
@@ -26,9 +22,12 @@ describe('MockInterviewPage', () => {
     expect(within(technical).getByRole('button', { name: /generate/i })).toBeDisabled()
     expect(within(personal).getByRole('button', { name: /generate/i })).toBeDisabled()
 
-    fireEvent.change(screen.getByLabelText(/job description/i), {
-      target: { value: 'Looking for a backend engineer' },
-    })
+    rerender(
+      <MockInterviewPage
+        resumeText=""
+        jobDescription="Looking for a backend engineer"
+      />,
+    )
 
     expect(within(technical).getByRole('button', { name: /generate/i })).toBeEnabled()
     expect(within(personal).getByRole('button', { name: /generate/i })).toBeEnabled()
@@ -43,11 +42,12 @@ describe('MockInterviewPage', () => {
       }),
     })
 
-    render(<MockInterviewPage />)
-
-    fireEvent.change(screen.getByLabelText(/job description/i), {
-      target: { value: 'Looking for a backend engineer' },
-    })
+    render(
+      <MockInterviewPage
+        resumeText=""
+        jobDescription="Looking for a backend engineer"
+      />,
+    )
 
     const technical = screen.getByRole('region', { name: /technical questions/i })
     fireEvent.click(within(technical).getByRole('button', { name: /generate/i }))
@@ -67,6 +67,7 @@ describe('MockInterviewPage', () => {
       resume_text: '',
       job_description: 'Looking for a backend engineer',
       count: 10,
+      force_refresh: false,
     })
 
     expect(
@@ -85,11 +86,12 @@ describe('MockInterviewPage', () => {
       }),
     })
 
-    render(<MockInterviewPage />)
-
-    fireEvent.change(screen.getByLabelText(/job description/i), {
-      target: { value: 'Looking for a backend engineer' },
-    })
+    render(
+      <MockInterviewPage
+        resumeText=""
+        jobDescription="Looking for a backend engineer"
+      />,
+    )
 
     const personal = screen.getByRole('region', { name: /personal questions/i })
     fireEvent.click(within(personal).getByRole('button', { name: /generate/i }))
@@ -114,11 +116,12 @@ describe('MockInterviewPage', () => {
       json: async () => ({ questions: [] }),
     })
 
-    render(<MockInterviewPage />)
-
-    fireEvent.change(screen.getByLabelText(/job description/i), {
-      target: { value: 'Looking for a backend engineer' },
-    })
+    render(
+      <MockInterviewPage
+        resumeText=""
+        jobDescription="Looking for a backend engineer"
+      />,
+    )
 
     const technical = screen.getByRole('region', { name: /technical questions/i })
     fireEvent.change(within(technical).getByLabelText(/number of questions/i), {
@@ -143,11 +146,12 @@ describe('MockInterviewPage', () => {
       json: async () => ({}),
     })
 
-    render(<MockInterviewPage />)
-
-    fireEvent.change(screen.getByLabelText(/job description/i), {
-      target: { value: 'Looking for a backend engineer' },
-    })
+    render(
+      <MockInterviewPage
+        resumeText=""
+        jobDescription="Looking for a backend engineer"
+      />,
+    )
 
     const technical = screen.getByRole('region', { name: /technical questions/i })
     fireEvent.click(within(technical).getByRole('button', { name: /generate/i }))
@@ -157,35 +161,65 @@ describe('MockInterviewPage', () => {
     })
   })
 
-  it('loads resume text from an uploaded file', async () => {
-    vi.mocked(extractResumeText).mockResolvedValue('Extracted resume text')
-
-    render(<MockInterviewPage />)
-
-    const file = new File(['dummy'], 'resume.pdf', { type: 'application/pdf' })
-    fireEvent.change(screen.getByLabelText(/upload a resume file/i), {
-      target: { files: [file] },
+  it('shows a progress bar and stop button while generating, and can be stopped', async () => {
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>
+    fetchMock.mockImplementation((_url: string, options: RequestInit) => {
+      return new Promise((_resolve, reject) => {
+        options.signal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'))
+        })
+      })
     })
+
+    render(
+      <MockInterviewPage
+        resumeText=""
+        jobDescription="Looking for a backend engineer"
+      />,
+    )
+
+    const technical = screen.getByRole('region', { name: /technical questions/i })
+    fireEvent.click(within(technical).getByRole('button', { name: /generate/i }))
+
+    expect(await within(technical).findByRole('progressbar')).toBeInTheDocument()
+    const stopButton = within(technical).getByRole('button', { name: /stop/i })
+
+    fireEvent.click(stopButton)
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/^resume$/i)).toHaveValue('Extracted resume text')
+      expect(within(technical).getByRole('button', { name: /generate/i })).toBeEnabled()
     })
-
-    expect(extractResumeText).toHaveBeenCalledWith(file)
+    expect(within(technical).queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(within(technical).queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('shows an error message when the file cannot be read', async () => {
-    vi.mocked(extractResumeText).mockRejectedValue(new Error('boom'))
-
-    render(<MockInterviewPage />)
-
-    const file = new File(['dummy'], 'resume.xyz')
-    fireEvent.change(screen.getByLabelText(/upload a resume file/i), {
-      target: { files: [file] },
+  it('sends force_refresh when regenerating', async () => {
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ questions: [{ question: 'Q', answer: 'A' }] }),
     })
 
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toBeInTheDocument()
-    })
+    render(
+      <MockInterviewPage
+        resumeText=""
+        jobDescription="Looking for a backend engineer"
+      />,
+    )
+
+    const technical = screen.getByRole('region', { name: /technical questions/i })
+    fireEvent.click(within(technical).getByRole('button', { name: /generate/i }))
+
+    await waitFor(() =>
+      expect(within(technical).getByRole('button', { name: /regenerate/i })).toBeInTheDocument(),
+    )
+
+    fireEvent.click(within(technical).getByRole('button', { name: /regenerate/i }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+
+    const [, options] = fetchMock.mock.calls[1]
+    const body = JSON.parse(options.body as string)
+    expect(body.force_refresh).toBe(true)
   })
 })

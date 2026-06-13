@@ -1,96 +1,74 @@
-import { useState } from 'react'
-import type { ChangeEvent, FormEvent } from 'react'
+import { useRef, useState } from 'react'
+import type { FormEvent } from 'react'
 import { fetchResumeFeedback } from '../api/resumeFeedback'
+import { isAbortError } from '../lib/abortError'
+import { ProgressBar } from './ProgressBar'
 import type { ResumeFeedbackResponse } from '../types'
 
 type Status = 'idle' | 'loading' | 'error'
 
-export function ResumeFeedbackForm() {
-  const [resumeText, setResumeText] = useState('')
-  const [jobDescription, setJobDescription] = useState('')
+interface ResumeFeedbackFormProps {
+  resumeText: string
+  jobDescription: string
+}
+
+export function ResumeFeedbackForm({ resumeText, jobDescription }: ResumeFeedbackFormProps) {
   const [feedback, setFeedback] = useState<ResumeFeedbackResponse | null>(null)
   const [status, setStatus] = useState<Status>('idle')
-  const [fileError, setFileError] = useState<string | null>(null)
-  const [isReadingFile, setIsReadingFile] = useState(false)
+  const abortControllerRef = useRef<AbortController | null>(null)
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+
+    const controller = new AbortController()
+    abortControllerRef.current = controller
     setStatus('loading')
     setFeedback(null)
 
     try {
-      const result = await fetchResumeFeedback(resumeText, jobDescription)
+      const result = await fetchResumeFeedback(resumeText, jobDescription, {
+        forceRefresh: feedback !== null,
+        signal: controller.signal,
+      })
       setFeedback(result)
       setStatus('idle')
-    } catch {
+    } catch (error) {
+      if (isAbortError(error)) {
+        setStatus('idle')
+        return
+      }
       setStatus('error')
+    } finally {
+      abortControllerRef.current = null
     }
   }
 
-  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) {
-      return
-    }
-
-    setFileError(null)
-    setIsReadingFile(true)
-
-    try {
-      const { extractResumeText } = await import('../lib/extractResumeText')
-      const text = await extractResumeText(file)
-      setResumeText(text)
-    } catch {
-      setFileError(
-        'Could not read that file. Please use a .txt, .md, .pdf, or .docx file.',
-      )
-    } finally {
-      setIsReadingFile(false)
-    }
+  const handleStop = () => {
+    abortControllerRef.current?.abort()
   }
 
   return (
-    <form onSubmit={handleSubmit}>
-      <label htmlFor="resume-text">Resume</label>
-      <textarea
-        id="resume-text"
-        value={resumeText}
-        onChange={(event) => setResumeText(event.target.value)}
-        rows={10}
-        required
-      />
+    <form className="card" onSubmit={handleSubmit}>
+      <div className="controls">
+        <button type="submit" disabled={status === 'loading' || resumeText.trim() === ''}>
+          {status === 'loading' ? 'Analyzing…' : feedback ? 'Get feedback again' : 'Get feedback'}
+        </button>
 
-      <label htmlFor="resume-file">
-        Or upload a resume file (.txt, .md, .pdf, .docx)
-      </label>
-      <input
-        type="file"
-        id="resume-file"
-        accept=".txt,.md,.pdf,.docx"
-        onChange={handleFileChange}
-        disabled={isReadingFile}
-      />
-      {fileError && <p role="alert">{fileError}</p>}
+        {status === 'loading' && (
+          <button type="button" className="stop-button" onClick={handleStop}>
+            Stop
+          </button>
+        )}
+      </div>
 
-      <label htmlFor="job-description">Job description (optional)</label>
-      <textarea
-        id="job-description"
-        value={jobDescription}
-        onChange={(event) => setJobDescription(event.target.value)}
-        rows={6}
-      />
-
-      <button type="submit" disabled={status === 'loading' || resumeText.trim() === ''}>
-        {status === 'loading' ? 'Analyzing…' : 'Get feedback'}
-      </button>
+      {status === 'loading' && <ProgressBar label="Analyzing resume" />}
 
       {status === 'error' && (
         <p role="alert">Something went wrong. Please try again.</p>
       )}
 
       {feedback && (
-        <section aria-label="Resume feedback">
+        <section className="card feedback" aria-label="Resume feedback">
           <FeedbackList title="Typos & grammar" items={feedback.typos} />
           <FeedbackList title="Suggestions" items={feedback.suggestions} />
           <FeedbackList
@@ -109,7 +87,7 @@ function FeedbackList({ title, items }: { title: string; items: string[] }) {
   }
 
   return (
-    <div>
+    <div className="feedback-group">
       <h3>{title}</h3>
       <ul>
         {items.map((item, index) => (

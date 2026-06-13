@@ -1,6 +1,6 @@
 # Backend (Go)
 
-API gateway for the Interview & Resume Coacher. Handles incoming requests
+API gateway for AI Job Coacher. Handles incoming requests
 from the frontend and orchestrates calls to the `ai-service`.
 
 ## Running

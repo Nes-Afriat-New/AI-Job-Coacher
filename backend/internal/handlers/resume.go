@@ -27,8 +27,11 @@ func ResumeFeedback(client *aiservice.Client) http.HandlerFunc {
 			return
 		}
 
-		result, err := client.ResumeFeedback(req)
+		result, err := client.ResumeFeedback(r.Context(), req)
 		if err != nil {
+			if r.Context().Err() != nil {
+				return
+			}
 			http.Error(w, "ai-service request failed", http.StatusBadGateway)
 			return
 		}

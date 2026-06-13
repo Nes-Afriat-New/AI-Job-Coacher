@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 class ResumeFeedbackRequest(BaseModel):
     resume_text: str
     job_description: str = ""
+    force_refresh: bool = False
 
 
 class ResumeFeedbackResponse(BaseModel):
@@ -21,6 +22,7 @@ class InterviewQuestionsRequest(BaseModel):
     resume_text: str = ""
     job_description: str = ""
     count: QuestionCount = 10
+    force_refresh: bool = False
 
 
 class TechnicalQuestion(BaseModel):
@@ -39,3 +41,12 @@ class TechnicalQuestionsResponse(BaseModel):
 
 class PersonalQuestionsResponse(BaseModel):
     questions: list[PersonalQuestion] = Field(default_factory=list)
+
+
+class JobScrapeRequest(BaseModel):
+    url: str
+    force_refresh: bool = False
+
+
+class JobScrapeResponse(BaseModel):
+    text: str

@@ -1,4 +1,4 @@
-# Interview & Resume Coacher
+# AI Job Coacher
 
 An AI-powered toolkit that helps job seekers polish their resume and practice
 technical interviews tailored to a specific job description.

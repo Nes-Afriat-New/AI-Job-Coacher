@@ -1,6 +1,6 @@
 # Frontend (React + TypeScript)
 
-Web UI for the Interview & Resume Coacher. Built with [Vite](https://vite.dev/).
+Web UI for AI Job Coacher. Built with [Vite](https://vite.dev/).
 
 ## Setup
 
@@ -32,10 +32,25 @@ import, so they don't add to the main bundle unless a file is uploaded.
 The "Mock interview" tab generates practice questions from a resume and job
 description. The resume can be pasted directly or uploaded as a file (`.txt`,
 `.md`, `.pdf`, `.docx`), using the same client-side extraction as the resume
-feedback form. Below that, it has two independent sections — Technical
-questions (with model answers) and Personal questions (with answering tips)
-— each with its own question-count selector (10/20/30) and a
-Generate/Regenerate button.
+feedback form. The job description can be pasted directly, or filled in
+automatically by pasting a job posting URL and clicking "Fetch job
+description" — the backend uses Playwright to scrape the page text. Below
+that, it has two independent sections — Technical questions (with model
+answers) and Personal questions (with answering tips) — each with its own
+question-count selector (10/20/30) and a Generate/Regenerate button.
+
+### Loading state, stop, and caching
+
+Every action that calls the backend (resume feedback, question generation,
+job description fetching) shows an indeterminate progress bar while it's in
+flight and a "Stop" button to cancel it — cancelling aborts the underlying
+`fetch` request and the proxied request to the backend/ai-service.
+
+The ai-service caches identical requests (same resume, job description, and
+count) for 30 minutes so repeat "Generate" clicks and re-fetching the same
+job posting URL return instantly. Clicking "Regenerate" or "Get feedback
+again" bypasses the cache to produce fresh results. Generating 20 or 30
+questions is also split into parallel batches of 10 to reduce latency.
 
 ## Testing
 

@@ -6,7 +6,9 @@ client = TestClient(app)
 
 
 def test_resume_feedback_returns_structured_response(monkeypatch) -> None:
-    def fake_run_resume_feedback(resume_text: str, job_description: str = "") -> dict:
+    def fake_run_resume_feedback(
+        resume_text: str, job_description: str = "", force_refresh: bool = False
+    ) -> dict:
         assert resume_text == "John Doe, Sofware Engineer"
         assert job_description == "Looking for a Python developer"
         return {
@@ -37,7 +39,9 @@ def test_resume_feedback_returns_structured_response(monkeypatch) -> None:
 
 
 def test_resume_feedback_defaults_job_description(monkeypatch) -> None:
-    def fake_run_resume_feedback(resume_text: str, job_description: str = "") -> dict:
+    def fake_run_resume_feedback(
+        resume_text: str, job_description: str = "", force_refresh: bool = False
+    ) -> dict:
         assert job_description == ""
         return {"typos": [], "suggestions": [], "alignment_notes": []}
 

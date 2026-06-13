@@ -1,6 +1,7 @@
 package aiservice
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -37,7 +38,7 @@ func TestResumeFeedback(t *testing.T) {
 	defer server.Close()
 
 	client := New(server.URL)
-	result, err := client.ResumeFeedback(ResumeFeedbackRequest{
+	result, err := client.ResumeFeedback(context.Background(), ResumeFeedbackRequest{
 		ResumeText:     "John Doe",
 		JobDescription: "Backend role",
 	})
@@ -63,7 +64,7 @@ func TestResumeFeedbackErrorStatus(t *testing.T) {
 	defer server.Close()
 
 	client := New(server.URL)
-	if _, err := client.ResumeFeedback(ResumeFeedbackRequest{ResumeText: "John Doe"}); err == nil {
+	if _, err := client.ResumeFeedback(context.Background(), ResumeFeedbackRequest{ResumeText: "John Doe"}); err == nil {
 		t.Fatal("expected error for non-200 response")
 	}
 }

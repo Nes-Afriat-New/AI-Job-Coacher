@@ -18,6 +18,7 @@ func main() {
 	mux.HandleFunc("/resume/feedback", handlers.ResumeFeedback(aiClient))
 	mux.HandleFunc("/interview/technical-questions", handlers.TechnicalQuestions(aiClient))
 	mux.HandleFunc("/interview/personal-questions", handlers.PersonalQuestions(aiClient))
+	mux.HandleFunc("/scrape/job-description", handlers.ScrapeJobDescription(aiClient))
 
 	addr := ":8080"
 	log.Printf("server listening on %s", addr)

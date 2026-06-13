@@ -1,6 +1,7 @@
 package aiservice
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -37,7 +38,7 @@ func TestTechnicalQuestions(t *testing.T) {
 	defer server.Close()
 
 	client := New(server.URL)
-	result, err := client.TechnicalQuestions(InterviewQuestionsRequest{
+	result, err := client.TechnicalQuestions(context.Background(), InterviewQuestionsRequest{
 		JobDescription: "Backend role",
 		Count:          10,
 	})
@@ -57,7 +58,7 @@ func TestTechnicalQuestionsErrorStatus(t *testing.T) {
 	defer server.Close()
 
 	client := New(server.URL)
-	if _, err := client.TechnicalQuestions(InterviewQuestionsRequest{JobDescription: "Backend role", Count: 10}); err == nil {
+	if _, err := client.TechnicalQuestions(context.Background(), InterviewQuestionsRequest{JobDescription: "Backend role", Count: 10}); err == nil {
 		t.Fatal("expected error for non-200 response")
 	}
 }
@@ -86,7 +87,7 @@ func TestPersonalQuestions(t *testing.T) {
 	defer server.Close()
 
 	client := New(server.URL)
-	result, err := client.PersonalQuestions(InterviewQuestionsRequest{
+	result, err := client.PersonalQuestions(context.Background(), InterviewQuestionsRequest{
 		JobDescription: "Backend role",
 		Count:          20,
 	})
@@ -106,7 +107,7 @@ func TestPersonalQuestionsErrorStatus(t *testing.T) {
 	defer server.Close()
 
 	client := New(server.URL)
-	if _, err := client.PersonalQuestions(InterviewQuestionsRequest{JobDescription: "Backend role", Count: 20}); err == nil {
+	if _, err := client.PersonalQuestions(context.Background(), InterviewQuestionsRequest{JobDescription: "Backend role", Count: 20}); err == nil {
 		t.Fatal("expected error for non-200 response")
 	}
 }

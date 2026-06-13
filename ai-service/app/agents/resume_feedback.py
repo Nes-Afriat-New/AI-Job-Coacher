@@ -5,11 +5,17 @@ from langchain_core.prompts import ChatPromptTemplate
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
+from app.cache import TTLCache, make_key
 from app.llm import get_llm
+
+_CACHE_TTL_SECONDS = 30 * 60
+_feedback_cache = TTLCache(_CACHE_TTL_SECONDS)
 
 _MARKDOWN_HEADER_RE = re.compile(r"^#+\s*")
 _MARKDOWN_BULLET_RE = re.compile(r"^(?:[-*•]|\d+[.)])\s+")
 _MARKDOWN_BOLD_RE = re.compile(r"\*\*(.*?)\*\*")
+_LEADING_BULLET_RE = re.compile(r"^(?:[-*•◦]|\d+[.)])\s*")
+_TRAILING_PUNCTUATION_RE = re.compile(r"[.\s•◦]+$")
 
 
 def _normalize_items(items: list[str]) -> list[str]:
@@ -35,6 +41,33 @@ def _normalize_items(items: list[str]) -> list[str]:
     return normalized
 
 
+def _line_key(text: str) -> str:
+    text = _LEADING_BULLET_RE.sub("", text.strip())
+    return _TRAILING_PUNCTUATION_RE.sub("", text).strip().lower()
+
+
+def _filter_typos(typos: list[str], resume_text: str) -> list[str]:
+    """Drop typo "findings" that are really just punctuation nitpicks.
+
+    Small local models sometimes flag every heading or bullet point that
+    ends (or doesn't end) with a period as a "typo", either by describing
+    it ("period after X should be omitted") or by echoing the resume line
+    itself. Neither is a concrete spelling/grammar issue, so drop items
+    that reduce to a line already present in the resume once trailing
+    punctuation is stripped, or that are punctuation-only.
+    """
+    resume_lines = {_line_key(line) for line in resume_text.splitlines()}
+    resume_lines.discard("")
+
+    filtered: list[str] = []
+    for item in typos:
+        key = _line_key(item)
+        if not key or key in resume_lines:
+            continue
+        filtered.append(item)
+    return filtered
+
+
 class ResumeFeedbackState(TypedDict):
     resume_text: str
     job_description: str
@@ -47,9 +80,13 @@ class _TypoFindings(BaseModel):
     typos: list[str] = Field(
         default_factory=list,
         description=(
-            "Concrete spelling, grammar, or punctuation issues found in the "
-            "resume. Each item is a single short sentence in plain text, "
-            "with no markdown formatting."
+            "At most 5 concrete spelling, grammar, or word-choice issues "
+            "found in the resume - misspelled words, wrong word usage, or "
+            "incorrect grammar. Do not include punctuation or formatting "
+            "style notes (e.g. trailing periods after headings, bullets, "
+            "or list items), and do not list the same type of issue more "
+            "than once. Each item is a single short sentence in plain "
+            "text, with no markdown formatting."
         ),
     )
 
@@ -58,10 +95,12 @@ class _Suggestions(BaseModel):
     suggestions: list[str] = Field(
         default_factory=list,
         description=(
-            "3-5 concrete suggestions to improve the resume's clarity, "
-            "impact, or structure. Each item is a single short sentence in "
-            "plain text, with no markdown formatting, headers, or nested "
-            "bullet points."
+            "2-5 concrete suggestions to improve the resume's clarity, "
+            "impact, or structure, ordered by importance. Each suggestion "
+            "must address a distinct issue, with no overlap or repetition "
+            "between items. Each item is a single short sentence in plain "
+            "text, with no markdown formatting, headers, or nested bullet "
+            "points."
         ),
     )
 
@@ -70,9 +109,11 @@ class _AlignmentNotes(BaseModel):
     alignment_notes: list[str] = Field(
         default_factory=list,
         description=(
-            "Notes on how well the resume aligns with the job description "
-            "and gaps to address. Each item is a single short sentence in "
-            "plain text, with no markdown formatting."
+            "At most 5 notes on how well the resume aligns with the job "
+            "description and the most important gaps to address, ordered "
+            "by importance. Each note must address a distinct point, with "
+            "no overlap or repetition between items. Each item is a single "
+            "short sentence in plain text, with no markdown formatting."
         ),
     )
 
@@ -83,16 +124,24 @@ def _find_typos(state: ResumeFeedbackState) -> dict:
             (
                 "system",
                 "You are a meticulous resume proofreader. List concrete spelling, "
-                "grammar, and punctuation issues found in the resume. Return each "
-                "issue as its own short item in plain text, with no markdown "
-                "formatting. If there are none, return an empty list.",
+                "grammar, and word-choice issues found in the resume - misspelled "
+                "words, wrong word usage, and incorrect grammar. Do not comment on "
+                "punctuation or formatting style choices, such as trailing periods "
+                "(or their absence) after headings, bullet points, or short list "
+                "items - these are formatting preferences, not errors, and must "
+                "never be reported. If the same type of issue occurs in multiple "
+                "places, report it once instead of listing every occurrence. "
+                "Return at most 5 of the most important issues, each as its own "
+                "short item in plain text, with no markdown formatting. If there "
+                "are none, return an empty list.",
             ),
             ("human", "Resume:\n{resume_text}"),
         ]
     )
     llm = get_llm().with_structured_output(_TypoFindings)
     result = (prompt | llm).invoke({"resume_text": state["resume_text"]})
-    return {"typos": _normalize_items(result.typos)}
+    typos = _filter_typos(_normalize_items(result.typos), state["resume_text"])
+    return {"typos": typos}
 
 
 def _suggest_improvements(state: ResumeFeedbackState) -> dict:
@@ -100,9 +149,11 @@ def _suggest_improvements(state: ResumeFeedbackState) -> dict:
         [
             (
                 "system",
-                "You are an expert resume coach. Suggest 3-5 concrete "
-                "improvements to the resume's clarity, impact, and structure. "
-                "Return each suggestion as its own short item (one or two "
+                "You are an expert resume coach. Suggest 2-5 concrete "
+                "improvements to the resume's clarity, impact, and structure, "
+                "ordered by importance. Each suggestion must address a distinct "
+                "issue - do not repeat or rephrase the same point in multiple "
+                "items. Return each suggestion as its own short item (one or two "
                 "sentences) in plain text, with no markdown formatting, "
                 "headers, or nested bullet points.",
             ),
@@ -124,6 +175,8 @@ def _check_alignment(state: ResumeFeedbackState) -> dict:
                 "system",
                 "You are a technical recruiter. Compare the resume against the job "
                 "description and note how well they align, and what's missing. "
+                "Return at most 5 notes, ordered by importance, each addressing a "
+                "distinct point with no overlap or repetition between items. "
                 "Return each note as its own short item in plain text, with no "
                 "markdown formatting.",
             ),
@@ -169,7 +222,19 @@ def get_resume_feedback_graph():
     return _graph
 
 
-def run_resume_feedback(resume_text: str, job_description: str = "") -> dict:
+def run_resume_feedback(
+    resume_text: str, job_description: str = "", force_refresh: bool = False
+) -> dict:
+    key = make_key("resume_feedback", resume_text, job_description)
+    if force_refresh:
+        _feedback_cache.invalidate(key)
+
+    return _feedback_cache.get_or_set(
+        key, lambda: _run_resume_feedback_uncached(resume_text, job_description)
+    )
+
+
+def _run_resume_feedback_uncached(resume_text: str, job_description: str) -> dict:
     graph = get_resume_feedback_graph()
     result = graph.invoke(
         {

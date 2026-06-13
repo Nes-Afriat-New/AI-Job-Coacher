@@ -8,7 +8,7 @@ client = TestClient(app)
 
 def test_technical_questions_returns_structured_response(monkeypatch) -> None:
     def fake_generate_technical_questions(
-        resume_text: str, job_description: str, count: int
+        resume_text: str, job_description: str, count: int, force_refresh: bool = False
     ) -> list[TechnicalQuestion]:
         assert resume_text == "John Doe, Software Engineer"
         assert job_description == "Looking for a Python developer"
@@ -45,7 +45,7 @@ def test_technical_questions_returns_structured_response(monkeypatch) -> None:
 
 def test_technical_questions_defaults_count(monkeypatch) -> None:
     def fake_generate_technical_questions(
-        resume_text: str, job_description: str, count: int
+        resume_text: str, job_description: str, count: int, force_refresh: bool = False
     ) -> list[TechnicalQuestion]:
         assert count == 10
         return []
@@ -74,7 +74,7 @@ def test_technical_questions_rejects_invalid_count() -> None:
 
 def test_personal_questions_returns_structured_response(monkeypatch) -> None:
     def fake_generate_personal_questions(
-        resume_text: str, job_description: str, count: int
+        resume_text: str, job_description: str, count: int, force_refresh: bool = False
     ) -> list[PersonalQuestion]:
         assert resume_text == "John Doe"
         assert job_description == "Looking for a backend engineer"

@@ -1,11 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { extractResumeText } from '../lib/extractResumeText'
 import { ResumeFeedbackForm } from './ResumeFeedbackForm'
-
-vi.mock('../lib/extractResumeText', () => ({
-  extractResumeText: vi.fn(),
-}))
 
 describe('ResumeFeedbackForm', () => {
   beforeEach(() => {
@@ -14,17 +9,14 @@ describe('ResumeFeedbackForm', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
-    vi.mocked(extractResumeText).mockReset()
   })
 
   it('disables the submit button until resume text is entered', () => {
-    render(<ResumeFeedbackForm />)
+    const { rerender } = render(<ResumeFeedbackForm resumeText="" jobDescription="" />)
 
     expect(screen.getByRole('button', { name: /get feedback/i })).toBeDisabled()
 
-    fireEvent.change(screen.getByLabelText(/^resume$/i), {
-      target: { value: 'John Doe' },
-    })
+    rerender(<ResumeFeedbackForm resumeText="John Doe" jobDescription="" />)
 
     expect(screen.getByRole('button', { name: /get feedback/i })).toBeEnabled()
   })
@@ -40,14 +32,13 @@ describe('ResumeFeedbackForm', () => {
       }),
     })
 
-    render(<ResumeFeedbackForm />)
+    render(
+      <ResumeFeedbackForm
+        resumeText="John Doe, Sofware Engineer"
+        jobDescription="Looking for a backend engineer"
+      />,
+    )
 
-    fireEvent.change(screen.getByLabelText(/^resume$/i), {
-      target: { value: 'John Doe, Sofware Engineer' },
-    })
-    fireEvent.change(screen.getByLabelText(/job description/i), {
-      target: { value: 'Looking for a backend engineer' },
-    })
     fireEvent.click(screen.getByRole('button', { name: /get feedback/i }))
 
     await waitFor(() => {
@@ -69,6 +60,7 @@ describe('ResumeFeedbackForm', () => {
     expect(body).toEqual({
       resume_text: 'John Doe, Sofware Engineer',
       job_description: 'Looking for a backend engineer',
+      force_refresh: false,
     })
   })
 
@@ -80,11 +72,8 @@ describe('ResumeFeedbackForm', () => {
       json: async () => ({}),
     })
 
-    render(<ResumeFeedbackForm />)
+    render(<ResumeFeedbackForm resumeText="John Doe" jobDescription="" />)
 
-    fireEvent.change(screen.getByLabelText(/^resume$/i), {
-      target: { value: 'John Doe' },
-    })
     fireEvent.click(screen.getByRole('button', { name: /get feedback/i }))
 
     await waitFor(() => {
@@ -92,37 +81,51 @@ describe('ResumeFeedbackForm', () => {
     })
   })
 
-  it('loads resume text from an uploaded file', async () => {
-    vi.mocked(extractResumeText).mockResolvedValue('Extracted resume text')
-
-    render(<ResumeFeedbackForm />)
-
-    const file = new File(['dummy'], 'resume.pdf', { type: 'application/pdf' })
-    fireEvent.change(screen.getByLabelText(/upload a resume file/i), {
-      target: { files: [file] },
+  it('shows a progress bar and stop button while loading, and can be stopped', async () => {
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>
+    fetchMock.mockImplementation((_url: string, options: RequestInit) => {
+      return new Promise((_resolve, reject) => {
+        options.signal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'))
+        })
+      })
     })
+
+    render(<ResumeFeedbackForm resumeText="John Doe" jobDescription="" />)
+
+    fireEvent.click(screen.getByRole('button', { name: /get feedback/i }))
+
+    expect(await screen.findByRole('progressbar')).toBeInTheDocument()
+    const stopButton = screen.getByRole('button', { name: /stop/i })
+
+    fireEvent.click(stopButton)
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/^resume$/i)).toHaveValue(
-        'Extracted resume text',
-      )
+      expect(screen.getByRole('button', { name: /get feedback/i })).toBeEnabled()
     })
-
-    expect(extractResumeText).toHaveBeenCalledWith(file)
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('shows an error message when the file cannot be read', async () => {
-    vi.mocked(extractResumeText).mockRejectedValue(new Error('boom'))
-
-    render(<ResumeFeedbackForm />)
-
-    const file = new File(['dummy'], 'resume.xyz')
-    fireEvent.change(screen.getByLabelText(/upload a resume file/i), {
-      target: { files: [file] },
+  it('sends force_refresh on a repeat submission', async () => {
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ typos: [], suggestions: [], alignment_notes: [] }),
     })
 
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toBeInTheDocument()
-    })
+    render(<ResumeFeedbackForm resumeText="John Doe" jobDescription="" />)
+
+    fireEvent.click(screen.getByRole('button', { name: /get feedback/i }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    fireEvent.click(screen.getByRole('button', { name: /get feedback/i }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+
+    const [, options] = fetchMock.mock.calls[1]
+    const body = JSON.parse(options.body as string)
+    expect(body.force_refresh).toBe(true)
   })
 })

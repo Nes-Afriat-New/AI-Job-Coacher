@@ -2,6 +2,7 @@ package aiservice
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -25,6 +26,7 @@ func New(baseURL string) *Client {
 type ResumeFeedbackRequest struct {
 	ResumeText     string `json:"resume_text"`
 	JobDescription string `json:"job_description,omitempty"`
+	ForceRefresh   bool   `json:"force_refresh,omitempty"`
 }
 
 // ResumeFeedbackResponse is the structured feedback returned by ai-service.
@@ -35,33 +37,11 @@ type ResumeFeedbackResponse struct {
 }
 
 // ResumeFeedback calls ai-service's /resume/feedback endpoint.
-func (c *Client) ResumeFeedback(req ResumeFeedbackRequest) (*ResumeFeedbackResponse, error) {
-	body, err := json.Marshal(req)
-	if err != nil {
-		return nil, fmt.Errorf("marshal request: %w", err)
-	}
-
-	httpReq, err := http.NewRequest(http.MethodPost, c.BaseURL+"/resume/feedback", bytes.NewReader(body))
-	if err != nil {
-		return nil, fmt.Errorf("create request: %w", err)
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-
-	resp, err := c.HTTPClient.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("call ai-service: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("ai-service returned status %d", resp.StatusCode)
-	}
-
+func (c *Client) ResumeFeedback(ctx context.Context, req ResumeFeedbackRequest) (*ResumeFeedbackResponse, error) {
 	var result ResumeFeedbackResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, fmt.Errorf("decode response: %w", err)
+	if err := c.postJSON(ctx, "/resume/feedback", req, &result); err != nil {
+		return nil, err
 	}
-
 	return &result, nil
 }
 
@@ -71,6 +51,7 @@ type InterviewQuestionsRequest struct {
 	ResumeText     string `json:"resume_text,omitempty"`
 	JobDescription string `json:"job_description,omitempty"`
 	Count          int    `json:"count"`
+	ForceRefresh   bool   `json:"force_refresh,omitempty"`
 }
 
 // TechnicalQuestion is a single technical interview question with a model answer.
@@ -96,18 +77,38 @@ type PersonalQuestionsResponse struct {
 }
 
 // TechnicalQuestions calls ai-service's /interview/technical-questions endpoint.
-func (c *Client) TechnicalQuestions(req InterviewQuestionsRequest) (*TechnicalQuestionsResponse, error) {
+func (c *Client) TechnicalQuestions(ctx context.Context, req InterviewQuestionsRequest) (*TechnicalQuestionsResponse, error) {
 	var result TechnicalQuestionsResponse
-	if err := c.postJSON("/interview/technical-questions", req, &result); err != nil {
+	if err := c.postJSON(ctx, "/interview/technical-questions", req, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
 }
 
 // PersonalQuestions calls ai-service's /interview/personal-questions endpoint.
-func (c *Client) PersonalQuestions(req InterviewQuestionsRequest) (*PersonalQuestionsResponse, error) {
+func (c *Client) PersonalQuestions(ctx context.Context, req InterviewQuestionsRequest) (*PersonalQuestionsResponse, error) {
 	var result PersonalQuestionsResponse
-	if err := c.postJSON("/interview/personal-questions", req, &result); err != nil {
+	if err := c.postJSON(ctx, "/interview/personal-questions", req, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// JobScrapeRequest is the payload sent to ai-service's /scrape/job-description.
+type JobScrapeRequest struct {
+	URL          string `json:"url"`
+	ForceRefresh bool   `json:"force_refresh,omitempty"`
+}
+
+// JobScrapeResponse is returned by /scrape/job-description.
+type JobScrapeResponse struct {
+	Text string `json:"text"`
+}
+
+// ScrapeJobDescription calls ai-service's /scrape/job-description endpoint.
+func (c *Client) ScrapeJobDescription(ctx context.Context, req JobScrapeRequest) (*JobScrapeResponse, error) {
+	var result JobScrapeResponse
+	if err := c.postJSON(ctx, "/scrape/job-description", req, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
@@ -115,13 +116,13 @@ func (c *Client) PersonalQuestions(req InterviewQuestionsRequest) (*PersonalQues
 
 // postJSON sends a JSON POST request to the ai-service and decodes the JSON
 // response into result.
-func (c *Client) postJSON(path string, req any, result any) error {
+func (c *Client) postJSON(ctx context.Context, path string, req any, result any) error {
 	body, err := json.Marshal(req)
 	if err != nil {
 		return fmt.Errorf("marshal request: %w", err)
 	}
 
-	httpReq, err := http.NewRequest(http.MethodPost, c.BaseURL+path, bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+path, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("create request: %w", err)
 	}

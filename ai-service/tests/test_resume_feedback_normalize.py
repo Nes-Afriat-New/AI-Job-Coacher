@@ -1,4 +1,4 @@
-from app.agents.resume_feedback import _normalize_items
+from app.agents.resume_feedback import _filter_typos, _normalize_items
 
 
 def test_normalize_items_passes_through_clean_items() -> None:
@@ -29,3 +29,42 @@ def test_normalize_items_drops_blank_lines() -> None:
 
 def test_normalize_items_handles_empty_list() -> None:
     assert _normalize_items([]) == []
+
+
+def test_filter_typos_drops_echoed_resume_lines() -> None:
+    resume_text = "PROFESSIONAL SUMMARY.\nJane Doe\njane.doe@gmail.com."
+    typos = [
+        "PROFESSIONAL SUMMARY.",
+        "jane.doe@gmail.com.",
+        "'Sofware' should be 'Software'",
+    ]
+
+    assert _filter_typos(typos, resume_text) == [
+        "'Sofware' should be 'Software'"
+    ]
+
+
+def test_filter_typos_drops_punctuation_only_items() -> None:
+    resume_text = "PROFESSIONAL SUMMARY.\n• Built APIs."
+    typos = [".", "•", "◦", "'Sofware' should be 'Software'"]
+
+    assert _filter_typos(typos, resume_text) == [
+        "'Sofware' should be 'Software'"
+    ]
+
+
+def test_filter_typos_drops_echoed_bullet_without_marker() -> None:
+    resume_text = "WORK EXPERIENCE.\n• Mentored junior engineers on code quality."
+    typos = ["Mentored junior engineers on code quality", "experiance"]
+
+    assert _filter_typos(typos, resume_text) == ["experiance"]
+
+
+def test_filter_typos_keeps_genuine_findings() -> None:
+    resume_text = "John Doe\nSofware Engineer with 5 years experiance."
+    typos = [
+        "'Sofware' should be 'Software'",
+        "'experiance' should be 'experience'",
+    ]
+
+    assert _filter_typos(typos, resume_text) == typos

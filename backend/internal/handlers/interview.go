@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/nesafriat/job-coacher/backend/internal/aiservice"
 )
@@ -18,8 +19,11 @@ func TechnicalQuestions(client *aiservice.Client) http.HandlerFunc {
 			return
 		}
 
-		result, err := client.TechnicalQuestions(req)
+		result, err := client.TechnicalQuestions(r.Context(), req)
 		if err != nil {
+			if r.Context().Err() != nil {
+				return
+			}
 			http.Error(w, "ai-service request failed", http.StatusBadGateway)
 			return
 		}
@@ -39,8 +43,51 @@ func PersonalQuestions(client *aiservice.Client) http.HandlerFunc {
 			return
 		}
 
-		result, err := client.PersonalQuestions(req)
+		result, err := client.PersonalQuestions(r.Context(), req)
 		if err != nil {
+			if r.Context().Err() != nil {
+				return
+			}
+			http.Error(w, "ai-service request failed", http.StatusBadGateway)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(result)
+	}
+}
+
+// ScrapeJobDescription returns a handler that proxies job posting URL
+// scraping requests to the ai-service.
+func ScrapeJobDescription(client *aiservice.Client) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		var req aiservice.JobScrapeRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid request body", http.StatusBadRequest)
+			return
+		}
+
+		req.URL = strings.TrimSpace(req.URL)
+		if req.URL == "" {
+			http.Error(w, "url is required", http.StatusBadRequest)
+			return
+		}
+		if !strings.HasPrefix(req.URL, "http://") && !strings.HasPrefix(req.URL, "https://") {
+			http.Error(w, "url must start with http:// or https://", http.StatusBadRequest)
+			return
+		}
+
+		result, err := client.ScrapeJobDescription(r.Context(), req)
+		if err != nil {
+			if r.Context().Err() != nil {
+				return
+			}
 			http.Error(w, "ai-service request failed", http.StatusBadGateway)
 			return
 		}

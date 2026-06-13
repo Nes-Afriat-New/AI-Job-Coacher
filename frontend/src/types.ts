@@ -23,3 +23,7 @@ export interface TechnicalQuestionsResponse {
 export interface PersonalQuestionsResponse {
   questions: PersonalQuestion[]
 }
+
+export interface JobScrapeResponse {
+  text: string
+}
