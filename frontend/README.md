@@ -30,9 +30,12 @@ import, so they don't add to the main bundle unless a file is uploaded.
 ### Mock interview
 
 The "Mock interview" tab generates practice questions from a resume and job
-description. It has two independent sections — Technical questions (with
-model answers) and Personal questions (with answering tips) — each with its
-own question-count selector (10/20/30) and a Generate/Regenerate button.
+description. The resume can be pasted directly or uploaded as a file (`.txt`,
+`.md`, `.pdf`, `.docx`), using the same client-side extraction as the resume
+feedback form. Below that, it has two independent sections — Technical
+questions (with model answers) and Personal questions (with answering tips)
+— each with its own question-count selector (10/20/30) and a
+Generate/Regenerate button.
 
 ## Testing
 

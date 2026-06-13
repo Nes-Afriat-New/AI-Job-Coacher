@@ -1,6 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { extractResumeText } from '../lib/extractResumeText'
 import { MockInterviewPage } from './MockInterviewPage'
+
+vi.mock('../lib/extractResumeText', () => ({
+  extractResumeText: vi.fn(),
+}))
 
 describe('MockInterviewPage', () => {
   beforeEach(() => {
@@ -9,6 +14,7 @@ describe('MockInterviewPage', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.mocked(extractResumeText).mockReset()
   })
 
   it('disables generate buttons until a job description is entered', () => {
@@ -148,6 +154,38 @@ describe('MockInterviewPage', () => {
 
     await waitFor(() => {
       expect(within(technical).getByRole('alert')).toBeInTheDocument()
+    })
+  })
+
+  it('loads resume text from an uploaded file', async () => {
+    vi.mocked(extractResumeText).mockResolvedValue('Extracted resume text')
+
+    render(<MockInterviewPage />)
+
+    const file = new File(['dummy'], 'resume.pdf', { type: 'application/pdf' })
+    fireEvent.change(screen.getByLabelText(/upload a resume file/i), {
+      target: { files: [file] },
+    })
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/^resume$/i)).toHaveValue('Extracted resume text')
+    })
+
+    expect(extractResumeText).toHaveBeenCalledWith(file)
+  })
+
+  it('shows an error message when the file cannot be read', async () => {
+    vi.mocked(extractResumeText).mockRejectedValue(new Error('boom'))
+
+    render(<MockInterviewPage />)
+
+    const file = new File(['dummy'], 'resume.xyz')
+    fireEvent.change(screen.getByLabelText(/upload a resume file/i), {
+      target: { files: [file] },
+    })
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument()
     })
   })
 })
